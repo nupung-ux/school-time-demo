@@ -58,8 +58,11 @@
     // --- 2. 학교별 설정은 같은 폴더의 config.js 에서 읽습니다 ---
     const CFG = window.SCHOOL_CONFIG || {};
     const CONFIG_OK = !!(CFG.firebase && CFG.firebase.apiKey && !/여기에|YOUR_/.test(CFG.firebase.apiKey) && CFG.firebase.projectId);
-    const SCHOOL = CFG.schoolName || '우리 학교';
-    const SCHOOL_FULL = CFG.schoolFullName || SCHOOL;
+    let SCHOOL = CFG.schoolName || '우리 학교';
+    let SCHOOL_FULL = CFG.schoolFullName || SCHOOL;
+    const SCHOOL0 = { name: SCHOOL, full: SCHOOL_FULL };
+    // 통합 시간표 설정에서 정한 학교 이름이 있으면 그것을 쓴다 (바뀌었으면 true)
+    const setSchoolNames = (n, fl) => { const a = (n || '').trim() || SCHOOL0.name, b = (fl || '').trim() || (n ? (SCHOOL0.full !== SCHOOL0.name ? SCHOOL0.full : a) : SCHOOL0.full); if (a === SCHOOL && b === SCHOOL_FULL) return false; SCHOOL = a; SCHOOL_FULL = b; document.title = `${SCHOOL} 월간 운영 계획`; try { MEAL_SCHOOL = b; for (const k of Object.keys(mealCache)) delete mealCache[k]; } catch (e) {} return true; };
     document.title = `${SCHOOL} 월간 운영 계획`;
     if (CFG.logoUrl) { const l = document.createElement('link'); l.rel = 'icon'; l.href = CFG.logoUrl; document.head.appendChild(l); }
     if (!CONFIG_OK) { document.getElementById('root').innerHTML = '<div style="max-width:760px;margin:60px auto;padding:0 20px;line-height:1.7;font-family:sans-serif"><h1 style="font-size:24px">월간 운영 계획 — 설정 파일이 아직 없습니다</h1><p>같은 폴더에 <code>config.js</code>가 필요합니다. <b>setup.html</b>에서 만들어 올린 뒤 새로고침해 주세요. 자세한 순서는 <b>설치안내.html</b>에 있습니다.</p></div>'; throw new Error('config.js 없음'); }
@@ -723,6 +726,14 @@ ${t}`;
           console.error("Departments fetch error:", error);
         });
         return () => unsubscribe();
+      }, [user]);
+
+      // 학교 이름 — 통합 시간표의 설정 › 학년도 · 학급에서 정한 이름을 따른다
+      const [schoolTick, setSchoolTick] = useState(0);
+      useEffect(() => {
+        if (!user) return;
+        const un = onSnapshot(doc(db, 'artifacts', TT_APP_ID, 'public', 'data', 'settings', 'year'), (snap) => { const d = snap.exists() ? snap.data() : {}; if (setSchoolNames(d.schoolName, d.schoolFullName)) setSchoolTick(t => t + 1); }, () => {});
+        return () => un();
       }, [user]);
 
       // 너펑(AI) 설정 구독 — 통합 시간표의 학년도 설정 › 너펑(AI) 에서 켜고 끈다
@@ -2303,7 +2314,7 @@ ${t}`;
                   </div>
                 </div>
                 <div className="md:col-span-4 min-w-0"><NoticePanel user={user} departments={departments} deptMap={deptMap} showToast={showToast} todayStr={todayStr} /></div>
-                <div className="md:col-span-4 min-w-0"><MealPanel /></div>
+                <div className="md:col-span-4 min-w-0"><MealPanel key={'meal' + schoolTick} /></div>
               </div>
 
               <div className="mt-2 flex items-center gap-1.5">
@@ -2696,7 +2707,7 @@ ${t}`;
 
     // --- 급식 (나이스 교육정보 개방 포털) ---
     const SCFG = window.SCHOOL_CONFIG || {};
-    const MEAL_SCHOOL = SCFG.schoolFullName || SCFG.schoolName || '';
+    let MEAL_SCHOOL = SCFG.schoolFullName || SCFG.schoolName || '';
     const neisGet = async (svc, o) => {
       const q = Object.entries({ Type: 'json', pIndex: 1, ...(SCFG.neisKey ? { KEY: SCFG.neisKey } : {}), ...o }).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
       const r = await fetch('https://open.neis.go.kr/hub/' + svc + '?' + q); if (!r.ok) throw new Error('나이스 응답 오류 ' + r.status);
